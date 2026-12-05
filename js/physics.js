@@ -119,7 +119,12 @@ export function buildParts(st) {
   if (+f.footerGr > 0) add('footerglue', 'Footer glue', 0.5 * (+f.footerLen || 2), L - (+f.footerLen || 2) / 2, 'glue', { frontGlue: true });
   const wt = getFront(f.weightId);
   add('weight', wt.id === 'none' ? 'Added front weight' : wt.label, f.weightGr, L - 0.3, 'front');
-  const pt = getPointType(f.pointType);
+  const pt0 = getPointType(f.pointType);
+  const pt = { ...pt0 };
+  if (pt.cat === 'fixed' || pt.cat === 'mech') {
+    if (+f.headLen > 0.5) { pt.len = +f.headLen; pt.cg = (pt0.cg * pt.len) / pt0.len; }
+    if (+f.bladeLen > 0.3) pt.bladeLen = Math.min(+f.bladeLen, pt.len - 0.3);
+  }
   add('point', `Point: ${(+f.pointGr).toFixed(0)} gr ${pt.label}`, f.pointGr, L + pt.cg, 'front', { len: pt.len, point: true });
   add('extra', 'Other weight', st.extra?.gr || 0, +st.extra?.pos || L / 2, 'other');
   return { parts, L, Lc, x0, sh, nock, pt, ins, vane, n, xv };

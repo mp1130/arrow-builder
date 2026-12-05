@@ -141,6 +141,7 @@ function renderInputs() {
   let front = sel('front.pointType', 'Point / broadhead', pts, { wide: true });
   front += num('front.pointGr', 'Point weight', { unit: 'gr', min: 20, max: 400, step: 5, list: 'ptw' });
   if (['fixed', 'mech', 'blunt', 'judo'].includes(pt.cat)) front += num('front.cut', pt.cat === 'blunt' ? 'Blunt diameter' : 'Cutting diameter', { unit: 'in', min: 0.4, max: 3, step: 0.0625 });
+  if (pt.cat === 'fixed' || pt.cat === 'mech') front += num('front.headLen', 'Head length', { unit: 'in', min: 0.8, max: 3.5, step: 0.05, help: 'From the shoulder that sits on the insert to the tip. Check the maker specs or measure yours.' }) + num('front.bladeLen', 'Blade length', { unit: 'in', min: 0.4, max: 3, step: 0.05, help: 'Length of the cutting edge along the ferrule.' });
   front += sel('front.insertId', 'Insert / outsert / half-out', partOptions(FRONT, sh.system, ['insert', 'halfout', 'outsert']), { wide: true });
   front += num('front.insertGr', 'Insert weight', { unit: 'gr', min: 0, max: 300, step: 0.5 }) + num('front.insertLen', 'Insert length', { unit: 'in', min: 0, max: 3, step: 0.05 });
   front += sel('front.insertGlue', 'Insert glue', INSERT_GLUES.map((g) => ({ v: g.id, l: `${g.label}${g.gr ? `, about ${g.gr} gr` : ''}` })));
@@ -218,7 +219,7 @@ function applyChange(path, v) {
   if (path === 'front.collarId') st.front.collarGr = getFront(v).gr;
   if (path === 'front.footerId') { const p = getFront(v); st.front.footerGr = p.gr; st.front.footerLen = p.len || 2; }
   if (path === 'front.weightId') st.front.weightGr = getFront(v).gr;
-  if (path === 'front.pointType') { const p = getPointType(v); if (p.cut) st.front.cut = p.cut; }
+  if (path === 'front.pointType') { const p = getPointType(v); if (p.cut) st.front.cut = p.cut; st.front.headLen = p.len; st.front.bladeLen = p.bladeLen || 0; }
   if (path === 'rear.nockId') setNock(st, v);
   if (path === 'rear.wrapId') { const w = byId(WRAPS, v); st.rear.wrapGr = w.gr; st.rear.wrapLen = w.len || 4; }
   if (path === 'fletch.vaneId') setVane(st, v);
