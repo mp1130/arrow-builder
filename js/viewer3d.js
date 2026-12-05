@@ -348,9 +348,8 @@ export class ArrowViewer {
     const bracketY = yb - 0.85;
     const bracket = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(L / 2, bracketY, 0), new THREE.Vector3(bp, bracketY, 0)]), new THREE.LineBasicMaterial({ color: 0xff9a4a }));
     this.markers.add(bracket);
-    this.addLabel(new THREE.Vector3(bp, yb - 0.55, 0), `Balance point ${bp.toFixed(2)} in`, 'lbl-bp');
-    this.addLabel(new THREE.Vector3(L / 2, yb - 0.75, 0), 'Center', 'lbl-c');
-    this.addLabel(new THREE.Vector3((L / 2 + bp) / 2, bracketY - 0.25, 0), `FOC ${R.foc.toFixed(1)}%`, 'lbl-foc');
+    this.addLabel(new THREE.Vector3(bp, yb - 0.45, 0), `Balance point ${bp.toFixed(2)} in`, 'lbl-bp');
+    this.addLabel(new THREE.Vector3((L / 2 + bp) / 2, bracketY - 0.4, 0), `FOC ${R.foc.toFixed(1)}% (center to balance)`, 'lbl-foc');
     if (R.stab) {
       const cpm = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshStandardMaterial({ color: 0x3ad1c2, emissive: 0x0c3a36 }));
       cpm.position.set(R.stab.cp, r * k + 0.42, 0);
