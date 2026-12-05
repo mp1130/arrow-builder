@@ -1,0 +1,7 @@
+{
+  "name": "arrow-builder",
+  "private": true,
+  "type": "module",
+  "description": "Arrow Lab: build a bow arrow from your setup",
+  "scripts": { "test": "node tests/physics.test.js" }
+}

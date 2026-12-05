@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arrow Lab | Build the right arrow for your bow</title>
+  <meta name="description" content="Build a bow arrow from your setup: spine, total grains and grams with glue, FOC and balance point, speed, energy, a 3D view with airflow, and a shot simulator.">
+  <meta name="theme-color" content="#0d1015">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 32h40" stroke="#ff7a1a" stroke-width="4" stroke-linecap="round"/><path d="M46 24l14 8-14 8z" fill="#ff7a1a"/><path d="M6 32l-2-9 10 9-10 9z" fill="#e8e8e2"/><path d="M14 32l-2-8 9 8-9 8z" fill="#e8e8e2" opacity=".7"/></svg>
+      <div><h1>Arrow Lab</h1><p>Build the right arrow for your bow and what you hunt or shoot</p></div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-save" class="primary">Save build</button>
+      <button id="btn-share">Copy share link</button>
+      <button id="btn-print">Build sheet</button>
+      <button id="btn-reset" class="ghost">Reset</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="inputs" id="inputs" aria-label="Your setup"></aside>
+
+    <section class="results">
+      <div class="kpis" id="kpis"></div>
+      <nav class="tabs" id="tabs">
+        <button data-tab="viewer" class="on">3D view</button>
+        <button data-tab="weight">Weight and balance</button>
+        <button data-tab="flight">Flight and energy</button>
+        <button data-tab="sim">Shot simulator</button>
+        <button data-tab="build">Build it for me</button>
+        <button data-tab="advice">Checks and advice</button>
+        <button data-tab="compare">Compare</button>
+        <button data-tab="library">Parts library</button>
+        <button data-tab="learn">How it works</button>
+      </nav>
+
+      <section class="panel on" id="tab-viewer">
+        <div class="viewer-wrap">
+          <div id="viewer"></div>
+          <div id="viewer-tools" class="viewer-tools"></div>
+          <div id="viewer-tip" class="viewer-tip"></div>
+          <div class="viewer-help">Drag to orbit, scroll to zoom, right drag to pan. Hover a part to see its weight.</div>
+        </div>
+        <div class="flow-legend"><span>Airflow speed:</span><i class="slow"></i>slow (boundary layer, wake)<i class="fast"></i>full speed<i class="hot"></i>high pressure at the tip</div>
+      </section>
+      <section class="panel" id="tab-weight"></section>
+      <section class="panel" id="tab-flight"></section>
+      <section class="panel" id="tab-sim"></section>
+      <section class="panel" id="tab-build"></section>
+      <section class="panel" id="tab-advice"></section>
+      <section class="panel" id="tab-compare"></section>
+      <section class="panel" id="tab-library"></section>
+      <section class="panel" id="tab-learn">
+        <div class="card prose">
+          <h3>How Arrow Lab works</h3>
+          <p>Every number updates as you change your setup. Here is what each part of the math does and where it comes from.</p>
+          <h4>Weight</h4>
+          <p>Shaft weight is GPI times the carbon length (arrow length minus the nock overhang). Every other part is added at its real weight: point, insert or outsert, collar, footer, nock, collar or bushing, wrap, each vane, and glue. Glue is estimated: about 1.5 gr of hot melt or 2 gr of epoxy per insert, and 0.12 to 0.35 gr per inch of vane base depending on the glue. Grams = grains x 0.0648.</p>
+          <h4>FOC and balance point</h4>
+          <p>Each part sits at its real position along the arrow. The balance point is the weighted average. FOC = (balance point minus half the arrow length) divided by arrow length, with length measured from the nock groove to the end of the shaft (the AMO method).</p>
+          <h4>Spine</h4>
+          <p>A dynamic load is built from your draw weight plus adjustments for bow speed (IBO), front weight (about 5 lb per 25 gr over a 100 gr point with a standard insert), back weight, release type and bow type, then scaled by arrow length squared. That load is turned into the static deflection your setup wants, fitted to published Easton and Gold Tip charts. The match is the shaft's deflection divided by the needed deflection. 0.9 to 1.1 is matched. Charts and models are a starting point; paper and bare shaft tuning have the final say.</p>
+          <h4>Speed</h4>
+          <p>Compounds start from the IBO rating (70 lb, 30 in draw, 350 gr). Stored energy scales with draw weight and power stroke, and a virtual mass of about 100 gr stands in for the bow's moving parts, which reproduces the familiar rules of about 2 fps per pound, about 10 fps per inch of draw and about 1 fps per 3 grains. Traditional bows use draw weight, power stroke and a stored energy factor for each bow type. Crossbows scale from the rated speed and bolt weight. If you enter a chronograph reading, that wins.</p>
+          <h4>Energy and momentum</h4>
+          <p>KE (ft-lb) = grains x fps squared / 450,436. Momentum (slug ft/s) = grains x fps / 225,218. Easton's KE guide: under 25 small game, 25 to 41 medium game, 42 to 65 large game, 65 and up for the toughest game. Momentum targets are rules of thumb; there is no official standard.</p>
+          <h4>Drag and trajectory</h4>
+          <p>Drag is split into shaft skin friction (turbulent, depends on speed and length), the point or broadhead, each vane (skin friction plus a height term), and the nock. Air density comes from altitude and temperature. The split was calibrated against published 50 yard chronograph tests of Easton Sonic 6.0 and Axis 4mm arrows; the model lands within about 1 fps of those readings. Trajectories are integrated step by step with gravity and drag.</p>
+          <h4>Stability, spin and broadhead steering</h4>
+          <p>Vanes, broadhead blades, the ferrule and the shaft each make side force when the arrow is yawed. Their sizes and positions give the aerodynamic center. The arrow flies point first only when that center is behind the balance point. Front to rear steering ratio compares how hard the head can steer against how hard the fletching can correct. Spin comes from offset and helical angle.</p>
+          <h4>Flex</h4>
+          <p>The shaft is modeled as a beam using the stiffness implied by its spine number (1.94 lb over a 28 in span) with every component's mass where it sits. The first bending frequency and its two nodes are shown, and the 3D view animates the shape (greatly exaggerated).</p>
+          <h4>Shot simulator</h4>
+          <p>Each shot is a full rigid body flight: position, velocity, which way the arrow points, how fast it turns and spins. Random errors are drawn for your aim, launch speed, each arrow's weight, straightness and head alignment, bow tune, wind gusts and range estimation, then the arrow is flown to the target. Running the same build hundreds of times shows the group you can expect and which error opens it most.</p>
+          <h4>Rules built in</h4>
+          <ul>
+            <li>World Archery / USA Archery: shaft max 9.3 mm (0.366 in), points max 9.4 mm, compound peak draw max 60 lb.</li>
+            <li>NFAA: shaft max 0.422 in including wrap and nock, point max 0.425 in, 300 fps (3% variance), 80 lb peak.</li>
+            <li>ASA: 280 fps for most 45 and 40 yard classes, 290 fps for Known 50, Semi-Pro and Men's Hunter 45; shaft max 0.422 in.</li>
+            <li>IBO: 290 fps with arrows of at least 5 gr per lb.</li>
+            <li>Most compound makers: at least 5 gr per lb of draw weight.</li>
+          </ul>
+          <h4>Sources</h4>
+          <ul class="src">
+            <li>Easton hunting and target catalogs (2021 to 2026) and product pages for Superdrive 19, 23 and 25</li>
+            <li>Gold Tip catalogs and specs listed by Lancaster Archery, Pyramyd Air and Scheels</li>
+            <li>Victory and Black Eagle specs listed by Scheels, EuroOptic, Lancaster Archery, Black Ovis, Ribos and Black Eagle catalogs</li>
+            <li>Bohning vane specs and vane usage table, Q2i vane specs</li>
+            <li>World Archery rulebook, NFAA bylaws, ASA federation rules, USA Archery rules pages</li>
+            <li>Outdoor Life and Bowhunter arrow speed tests (speed rules and 50 yard chronograph data)</li>
+            <li>Easton kinetic energy guide as published by Bowhunting.com and others</li>
+          </ul>
+          <p class="muted">Arrow Lab is a planning tool. Spine, speed and flight are modeled, not measured. Build a test arrow, weigh it, chronograph it, and tune before you hunt.</p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="print-sheet"></div>
+  <div id="toast" role="status"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
