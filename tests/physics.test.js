@@ -1,7 +1,8 @@
 // Run: node tests/physics.test.js
 import assert from 'node:assert/strict';
-import { compute, dragAreas, air } from '../js/physics.js';
-import { DEFAULT_STATE } from '../js/data.js';
+import { compute, dragAreas, air, applyPointType } from '../js/physics.js';
+import { DEFAULT_STATE, POINT_TYPES, PURPOSES, BOW_TYPES } from '../js/data.js';
+import { buildGauges } from '../js/gauges.js';
 import { prepare, runShots, groupStats, DEFAULT_SIM } from '../js/sim.js';
 import { optimize } from '../js/optimizer.js';
 
@@ -63,6 +64,50 @@ ok('optimizer returns spine legal builds', () => {
   const { results } = optimize(clone(DEFAULT_STATE), {});
   assert.ok(results.length > 3);
   for (const r of results) assert.ok(r.R.spine.ratio > 0.8 && r.R.spine.ratio < 1.16);
+});
+
+ok('every real broadhead and point computes', () => {
+  for (const p of POINT_TYPES) {
+    const st = clone(DEFAULT_STATE);
+    applyPointType(st, p.id);
+    if (p.weights) assert.ok(p.weights.includes(+st.front.pointGr), `${p.id} weight comes from its list`);
+    assert.equal(st.front.headLen, p.len);
+    const R = compute(st);
+    for (const k of ['total', 'foc', 'v0', 'ke']) assert.ok(isFinite(R[k]), `${p.id} ${k}`);
+    assert.ok(R.stab.ratio > 0 && R.stab.ratio < 1.5, `${p.id} steering ${R.stab.ratio}`);
+  }
+});
+
+ok('blades over the shaft steer less than the same head out front', () => {
+  const st = clone(DEFAULT_STATE);
+  applyPointType(st, 'qad_exodus');
+  const over = compute(st).stab.ratio;
+  const geo = POINT_TYPES.find((p) => p.id === 'qad_exodus');
+  const b0 = geo.b0; geo.b0 = 0.3;
+  const front = compute(st).stab.ratio;
+  geo.b0 = b0;
+  assert.ok(over < front);
+});
+
+ok('sweet spot gauges build for every bow type and use', () => {
+  for (const bt of BOW_TYPES) for (const P of PURPOSES) {
+    const st = clone(DEFAULT_STATE);
+    st.bow.type = bt.id; st.purpose = P.id;
+    if (bt.trad) { st.bow.release = 'fingers'; st.bow.drawWeight = 50; }
+    if (bt.xbow) { st.arrow.shaftId = 'e_9mm'; st.arrow.spine = 0; st.arrow.length = 20; st.bow.drawWeight = 150; }
+    const R = compute(st);
+    const G = buildGauges(R, st);
+    assert.equal(G.list.length, 8, `${bt.id} ${P.id}`);
+    for (const g of G.list) assert.ok(['gold', 'good', 'warn', 'bad', 'info'].includes(g.status), `${g.id} status`);
+  }
+});
+
+ok('spine gold zone is tighter off the fingers than with a release', () => {
+  const st = clone(DEFAULT_STATE);
+  const a = buildGauges(compute(st), st).Z.spine;
+  st.bow.type = 'recurve'; st.bow.release = 'fingers';
+  const b = buildGauges(compute(st), st).Z.spine;
+  assert.ok(b.gold[1] - b.gold[0] < a.gold[1] - a.gold[0] + 1e-9);
 });
 
 console.log(`\n${pass} checks passed`);

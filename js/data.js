@@ -295,22 +295,73 @@ export const FLETCH_GLUES = [
 ];
 
 // ---------------------------------------------------------------------------
-// POINTS and BROADHEADS
+// POINTS and BROADHEADS (real products plus generic shapes for anything not listed)
 // len = how far it extends past the end of the shaft (in); cg = centroid offset from shaft end (in).
+// Maker specs (weights, cut, blades, blade thickness) are from maker and retailer listings.
+// Lengths marked lenEst are measured-style estimates; set Head length to match yours.
+// Style fields drive the 3D shape: tip (bullet, chisel, chisel4, coc = cut on contact, trocar,
+// tanto, hypo, trophy), shape (straight, swept, convex, curved, long, over = blades over the
+// shaft), vents, ferrule (steel, alu, ti, black), finish (steel, black), bleeder = bleeder cut (in),
+// b0 = where the blades start, measured from the end of the shaft (negative sits over the shaft),
+// bevel = single bevel direction, rot = the way the head itself turns the arrow,
+// deploy = how a mechanical opens (rear or front), flightDia = closed diameter of a mechanical.
 // ---------------------------------------------------------------------------
+const H = (o) => ({ len: 1.6, cg: 0.68, blades: 3, bladeLen: 1.1, b0: 0.3, thick: 0.035, tip: 'chisel', shape: 'straight', vents: 0, ferrule: 'steel', finish: 'steel', bleeder: 0, ...o });
 export const POINT_TYPES = [
-  { id: 'field', label: 'Field point (bullet)', cat: 'field', len: 0.85, cg: 0.30, cut: 0, blades: 0 },
-  { id: 'target', label: 'Target / glue-in point', cat: 'field', len: 0.55, cg: -0.12, cut: 0, blades: 0 },
-  { id: 'fixed2', label: 'Fixed blade, 2-blade cut on contact', cat: 'fixed', len: 1.6, cg: 0.65, cut: 1.0, blades: 2, bladeLen: 1.35 },
-  { id: 'fixed3', label: 'Fixed blade, 3-blade', cat: 'fixed', len: 1.75, cg: 0.75, cut: 1.125, blades: 3, bladeLen: 1.15 },
-  { id: 'fixed4', label: 'Fixed blade, 4-blade (main + bleeder)', cat: 'fixed', len: 1.75, cg: 0.75, cut: 1.125, blades: 4, bladeLen: 1.1 },
-  { id: 'singlebevel', label: 'Single bevel 2-blade (long, heavy)', cat: 'fixed', len: 2.4, cg: 0.95, cut: 1.05, blades: 2, bladeLen: 2.0 },
-  { id: 'mechrear', label: 'Mechanical, rear deploy', cat: 'mech', len: 1.9, cg: 0.85, cut: 2.0, blades: 2, bladeLen: 1.3 },
-  { id: 'mechfront', label: 'Mechanical, over the top', cat: 'mech', len: 1.8, cg: 0.8, cut: 1.75, blades: 2, bladeLen: 1.2 },
-  { id: 'hybrid', label: 'Hybrid (fixed + mechanical)', cat: 'fixed', len: 1.8, cg: 0.8, cut: 1.0, blades: 2, bladeLen: 1.1, mechCut: 1.75 },
-  { id: 'judo', label: 'Judo point (small game)', cat: 'judo', len: 1.1, cg: 0.55, cut: 1.0, blades: 0 },
-  { id: 'blunt', label: 'Blunt (rubber or steel)', cat: 'blunt', len: 0.9, cg: 0.35, cut: 0.5, blades: 0 },
-];
+  // Field and target
+  { id: 'field', group: 'field', label: 'Screw-in bullet field point (Easton, Bohning, NAP, VPA and others)', cat: 'field', len: 0.85, cg: 0.30, cut: 0, blades: 0, tip: 'bullet', weights: [75, 85, 100, 125, 150, 175, 200, 250, 300], src: 'typ' },
+  { id: 'target', group: 'field', label: 'Target / glue-in point', cat: 'field', len: 0.55, cg: -0.12, cut: 0, blades: 0, tip: 'bullet', weights: [80, 100, 110, 120, 130], src: 'typ' },
+
+  // Fixed blade, double bevel
+  H({ id: 'g5_montec', group: 'fixed', brand: 'G5', model: 'Montec', cat: 'fixed', cut: 1.0625, cutBy: { 125: 1.125 }, weights: [85, 100, 125], defGr: 100, len: 1.45, cg: 0.55, bladeLen: 1.2, b0: 0.18, thick: 0.041, tip: 'coc', vents: 1, ferrule: 'steel', onePiece: true, lenEst: true, src: 'G5 / retailer specs: one piece steel, cut on contact, 1-1/16 in (100 gr), 1-1/8 in (125 gr)' }),
+  H({ id: 'g5_montec_m3', group: 'fixed', brand: 'G5', model: 'Montec M3 (no vents)', cat: 'fixed', cut: 1.0635, weights: [100, 125], defGr: 100, len: 1.45, cg: 0.55, bladeLen: 1.2, b0: 0.18, thick: 0.041, tip: 'coc', vents: 0, ferrule: 'steel', onePiece: true, lenEst: true, src: 'Machined from one piece of 420 stainless, no vents, 1.0635 in cut' }),
+  H({ id: 'g5_striker_v2', group: 'fixed', brand: 'G5', model: 'Striker V2', cat: 'fixed', cut: 1.25, weights: [100, 125], defGr: 100, len: 1.65, cg: 0.7, bladeLen: 1.0, b0: 0.38, thick: 0.03, tip: 'chisel', vents: 1, ferrule: 'steel', ferDia: 0.3125, lenEst: true, src: 'Machined steel ferrule (5/16 in), Lutz blades about 1 in long, 1-1/4 in cut' }),
+  H({ id: 'st_standard', group: 'fixed', brand: 'Slick Trick', model: 'Standard (4 blade)', cat: 'fixed', cut: 1.0, blades: 4, weights: [85, 100, 125], defGr: 100, len: 1.3, cg: 0.52, bladeLen: 0.95, b0: 0.16, thick: 0.035, tip: 'chisel4', vents: 0, ferrule: 'steel', lenEst: true, src: '4 blade, 1 in cut, .035 in blades, steel ferrule, 4 edge bone splitting tip' }),
+  H({ id: 'st_magnum', group: 'fixed', brand: 'Slick Trick', model: 'Magnum (4 blade)', cat: 'fixed', cut: 1.125, blades: 4, weights: [100, 125], defGr: 100, len: 1.4, cg: 0.56, bladeLen: 1.0, b0: 0.16, thick: 0.035, tip: 'chisel4', vents: 0, ferrule: 'steel', lenEst: true, src: '4 blade, 1-1/8 in cut, .035 in blades' }),
+  H({ id: 'qad_exodus', group: 'fixed', brand: 'QAD', model: 'Exodus (full blade)', cat: 'fixed', cut: 1.25, weights: [85, 100, 125], defGr: 100, len: 1.0, cg: 0.32, bladeLen: 1.12, b0: -0.32, thick: 0.04, tip: 'coc', shape: 'over', vents: 0, ferrule: 'steel', lenEst: true, src: '1-1/4 in cut, .040 in blades swept back over the shaft, field point length, blade .77 in past the ferrule' }),
+  H({ id: 'qad_exodus_swept', group: 'fixed', brand: 'QAD', model: 'Exodus (swept blade)', cat: 'fixed', cut: 1.25, weights: [85, 100, 125], defGr: 100, len: 1.0, cg: 0.32, bladeLen: 1.12, b0: -0.32, thick: 0.04, tip: 'coc', shape: 'overswept', vents: 0, ferrule: 'steel', lenEst: true, src: 'Same as the full blade Exodus with swept blades' }),
+  H({ id: 'muzzy_trocar', group: 'fixed', brand: 'Muzzy', model: 'Trocar (right helix blades)', cat: 'fixed', cut: 1.1875, weights: [100], defGr: 100, len: 1.75, cg: 0.72, bladeLen: 1.05, b0: 0.3, thick: 0.035, tip: 'trocar', vents: 0, ferrule: 'steel', ferDia: 0.3125, helix: 2, rot: 'right', lenEst: true, src: 'Solid stainless ferrule, .035 in right helical blades, 1-3/16 in cut, trocar tip' }),
+  H({ id: 'muzzy_3blade', group: 'fixed', brand: 'Muzzy', model: '3 Blade (classic)', cat: 'fixed', cut: 1.1875, weights: [75, 90, 100, 125], defGr: 100, len: 1.7, cg: 0.7, bladeLen: 1.1, b0: 0.3, thick: 0.02, tip: 'trocar', vents: 1, ferrule: 'steel', lenEst: true, src: '1-3/16 in cut, .020 in stainless blades, trocar tip' }),
+  H({ id: 'ramcat', group: 'fixed', brand: 'Ramcat', model: 'Original (blade over shaft)', cat: 'fixed', cut: 1.375, weights: [100, 125], defGr: 100, len: 1.25, cg: 0.4, bladeLen: 1.15, b0: -0.28, thick: 0.032, tip: 'coc', shape: 'over', vents: 0, ferrule: 'steel', onePiece: true, lenEst: true, src: 'One piece stainless body, 1-3/8 in cut, .032 in blades over the shaft, front and back sharpened' }),
+  H({ id: 'daysix_evo', group: 'fixed', brand: 'Day Six', model: 'Evo (main + bleeder)', cat: 'fixed', cut: 1.0625, blades: 4, bleeder: 0.5, weights: [100, 125, 150], defGr: 100, len: 1.7, cg: 0.72, bladeLen: 1.25, b0: 0.22, thick: 0.04, tip: 'coc', shape: 'convex', vents: 0, ferrule: 'steel', bleederFront: true, lenEst: true, src: 'Convex main blade 1-1/16 in with forward 1/2 in bleeder (3/4 in option), hardened stainless or Ti ferrule' }),
+  H({ id: 'ironwill_s100', group: 'fixed', brand: 'Iron Will', model: 'S100 series (main + bleeder)', cat: 'fixed', cut: 1.0625, blades: 4, bleeder: 0.75, weights: [100, 125, 150, 175, 200, 250], defGr: 125, len: 1.85, cg: 0.78, bladeLen: 1.45, b0: 0.25, thick: 0.062, tip: 'tanto', vents: 0, ferrule: 'steel', lenEst: true, src: '.062 in A2 tool steel, 1-1/16 in main blade and 3/4 in bleeders, 100 to 250 gr' }),
+  H({ id: 'cutthroat_3b', group: 'fixed', brand: 'Cutthroat', model: '3 Blade (one piece)', cat: 'fixed', cut: 1.125, weights: [100, 125, 150, 200, 250], defGr: 125, len: 1.7, cg: 0.7, bladeLen: 1.35, b0: 0.18, thick: 0.045, tip: 'coc', shape: 'curved', vents: 0, ferrule: 'black', finish: 'black', onePiece: true, lenEst: true, src: 'One piece machined high carbon tool steel, black oxide, 1-1/8 in cut, curved blades' }),
+
+  // Single bevel
+  H({ id: 'cutthroat_sb', group: 'single', brand: 'Cutthroat', model: '2 Blade single bevel', cat: 'fixed', cut: 1.125, blades: 2, weights: [125, 150, 200, 250], defGr: 150, len: 2.2, cg: 0.9, bladeLen: 1.95, b0: 0.14, thick: 0.08, tip: 'coc', shape: 'long', vents: 0, ferrule: 'black', finish: 'black', onePiece: true, bevel: 'right', lenEst: true, src: 'One piece machined steel, 1-1/8 in cut (1-1/2 in wide cut version), 125 to 250 gr' }),
+  H({ id: 'ironwill_wide_sb', group: 'single', brand: 'Iron Will', model: 'Wide single bevel (main + bleeder)', cat: 'fixed', cut: 1.375, blades: 4, bleeder: 0.75, weights: [100, 125, 150, 175, 200, 250], defGr: 150, len: 2.0, cg: 0.84, bladeLen: 1.55, b0: 0.25, thick: 0.062, tip: 'tanto', vents: 0, ferrule: 'steel', bevel: 'right', lenEst: true, src: 'Main 1-3/8 in, bleeder 3/4 in, .062 in A2 steel, right rotating (use right helical or offset vanes)' }),
+  H({ id: 'magnus_sb', group: 'single', brand: 'Magnus', model: 'Single Bevel Buzzcut 2 blade', cat: 'fixed', cut: 1.0625, blades: 2, weights: [125, 150], defGr: 125, len: 1.75, cg: 0.72, bladeLen: 1.45, b0: 0.2, thick: 0.059, tip: 'coc', shape: 'long', vents: 0, ferrule: 'black', ferDia: 0.344, bevel: 'right', src: '1-3/4 in long, 1-1/16 in cut, .059 in main blade, 11/32 in ferrule, right or left bevel' }),
+  H({ id: 'nap_deepcuts_sb', group: 'single', brand: 'NAP', model: 'Deep Cuts single bevel (main + bleeder)', cat: 'fixed', cut: 1.0625, blades: 4, bleeder: 0.75, weights: [100, 125, 150], defGr: 125, len: 1.7, cg: 0.7, bladeLen: 1.3, b0: 0.25, thick: 0.039, tip: 'coc', shape: 'curved', vents: 0, ferrule: 'steel', bevel: 'right', lenEst: true, src: 'Curved main blade 1-1/16 in, 3/4 in bleeder, .039 in hardened stainless' }),
+
+  // Mechanical
+  H({ id: 'rage_hypo_nc', group: 'mech', brand: 'Rage', model: 'Hypodermic NC (2 in)', cat: 'mech', cut: 2.0, blades: 2, weights: [100], defGr: 100, len: 1.8, cg: 0.8, bladeLen: 1.25, thick: 0.035, tip: 'hypo', deploy: 'rear', ferrule: 'steel', flightDia: 0.42, lenEst: true, src: '2 blade rear deploy, .035 in blades, machined stainless ferrule, hybrid Hypodermic tip, 2 in cut' }),
+  H({ id: 'rage_hypo_ncp', group: 'mech', brand: 'Rage', model: 'Hypodermic NC +P (1-3/4 in)', cat: 'mech', cut: 1.75, blades: 2, weights: [100, 125], defGr: 100, len: 1.8, cg: 0.8, bladeLen: 1.15, thick: 0.035, tip: 'hypo', deploy: 'rear', ferrule: 'steel', flightDia: 0.4, lenEst: true, src: '1-3/4 in cut, .035 in blades, no collar blade lock' }),
+  H({ id: 'rage_trypan_nc', group: 'mech', brand: 'Rage', model: 'Trypan NC (titanium)', cat: 'mech', cut: 2.0, blades: 2, weights: [100], defGr: 100, len: 1.85, cg: 0.8, bladeLen: 1.3, thick: 0.039, tip: 'hypo', deploy: 'rear', ferrule: 'ti', flightDia: 0.42, lenEst: true, src: 'Titanium ferrule, .039 in super swept back blades, 2 in cut' }),
+  H({ id: 'sevr_ti20', group: 'mech', brand: 'SEVR', model: 'Ti 2.0', cat: 'mech', cut: 2.0, blades: 2, collar: 'oring', weights: [100, 125], defGr: 100, len: 1.85, cg: 0.82, bladeLen: 1.3, thick: 0.035, tip: 'chisel', deploy: 'rear', ferrule: 'ti', flightDia: 0.4, lenEst: true, src: 'Titanium ferrule, lock and pivot rear deploy blades, 2 in cut' }),
+  H({ id: 'sevr_ti15', group: 'mech', brand: 'SEVR', model: 'Ti 1.5', cat: 'mech', cut: 1.5, blades: 2, collar: 'oring', weights: [100, 125], defGr: 100, len: 1.8, cg: 0.8, bladeLen: 1.1, thick: 0.035, tip: 'chisel', deploy: 'rear', ferrule: 'ti', flightDia: 0.38, lenEst: true, src: 'Titanium ferrule, 1.5 in cut' }),
+  H({ id: 'nap_spitfire', group: 'mech', brand: 'NAP', model: 'Spitfire (3 blade)', cat: 'mech', cut: 1.5, blades: 3, weights: [100, 125], defGr: 100, len: 1.65, cg: 0.72, bladeLen: 1.05, thick: 0.03, tip: 'trophy', deploy: 'front', ferrule: 'alu', flightDia: 0.625, lenEst: true, src: '3 blade, 1-1/2 in cut, .030 to .031 in blades, Trophy Tip, 5/8 in flight diameter' }),
+  H({ id: 'nap_spitfire_maxx', group: 'mech', brand: 'NAP', model: 'Spitfire Maxx (3 blade)', cat: 'mech', cut: 1.75, blades: 3, weights: [100], defGr: 100, len: 1.7, cg: 0.74, bladeLen: 1.15, thick: 0.03, tip: 'coc', deploy: 'front', ferrule: 'alu', flightDia: 0.625, lenEst: true, src: '3 blade, 1-3/4 in cut, .030 in blades, spring clip' }),
+  H({ id: 'grim_razorcut', group: 'mech', brand: 'Grim Reaper', model: 'RazorCut SS (3 blade)', cat: 'mech', cut: 1.375, cutBy: { 75: 1.125 }, blades: 3, weights: [75, 85, 100, 125], defGr: 100, len: 1.6, cg: 0.7, bladeLen: 1.0, thick: 0.035, tip: 'coc', deploy: 'front', ferrule: 'alu', flightDia: 0.55, lenEst: true, src: '3 blade, .035 in, 40 degree swept blades, stainless cut on contact tip, 1-3/8 in cut' }),
+  H({ id: 'g5_deadmeat_v2', group: 'mech', brand: 'G5', model: 'Deadmeat V2 (3 blade)', cat: 'mech', cut: 1.5, blades: 3, collar: 'snap', weights: [100, 125], defGr: 100, len: 1.55, cg: 0.68, bladeLen: 1.0, thick: 0.035, tip: 'chisel', deploy: 'rear', ferrule: 'black', finish: 'steel', flightDia: 0.5, lenEst: true, src: '3 blade rear deploy, Snaplock collar, steel, 1-1/2 in cut' }),
+
+  // Hybrid
+  H({ id: 'muzzy_trocar_hb', group: 'hybrid', brand: 'Muzzy', model: 'Trocar HB (hybrid)', cat: 'fixed', cut: 1.0, mechCut: 1.625, blades: 2, weights: [100], defGr: 100, len: 1.8, cg: 0.76, bladeLen: 1.05, b0: 0.3, thick: 0.035, tip: 'trocar', vents: 0, ferrule: 'steel', rot: 'right', helix: 2, hybrid: true, lenEst: true, src: '1 in offset fixed blades plus 1-5/8 in expandable blades, trocar tip' }),
+
+  // Small game
+  { id: 'judo', group: 'small', brand: 'Zwickey', model: 'Judo (screw-in)', label: 'Zwickey Judo (screw-in)', cat: 'judo', len: 1.1, cg: 0.55, cut: 1.0, blades: 0, weights: [100, 125], defGr: 125, src: 'Spring arm small game point, 100 or 125 gr' },
+  { id: 'blunt', group: 'small', label: 'Small game blunt (rubber or steel)', cat: 'blunt', len: 0.9, cg: 0.35, cut: 0.5, blades: 0, weights: [100, 125, 145], src: 'typ' },
+
+  // Generic shapes for heads not listed
+  H({ id: 'fixed2', group: 'generic', label: 'Other fixed blade, 2 blade cut on contact', cat: 'fixed', len: 1.6, cg: 0.65, cut: 1.0, blades: 2, bladeLen: 1.35, tip: 'coc', shape: 'long', src: 'typ' }),
+  H({ id: 'fixed3', group: 'generic', label: 'Other fixed blade, 3 blade', cat: 'fixed', len: 1.75, cg: 0.75, cut: 1.125, blades: 3, bladeLen: 1.15, vents: 1, src: 'typ' }),
+  H({ id: 'fixed4', group: 'generic', label: 'Other fixed blade, 4 blade (main + bleeder)', cat: 'fixed', len: 1.75, cg: 0.75, cut: 1.125, blades: 4, bleeder: 0.62, bladeLen: 1.1, src: 'typ' }),
+  H({ id: 'singlebevel', group: 'generic', label: 'Other single bevel 2 blade (long, heavy)', cat: 'fixed', len: 2.4, cg: 0.95, cut: 1.05, blades: 2, bladeLen: 2.0, tip: 'coc', shape: 'long', bevel: 'right', src: 'typ' }),
+  H({ id: 'mechrear', group: 'generic', label: 'Other mechanical, rear deploy', collar: 'oring', cat: 'mech', len: 1.9, cg: 0.85, cut: 2.0, blades: 2, bladeLen: 1.3, deploy: 'rear', flightDia: 0.42, src: 'typ' }),
+  H({ id: 'mechfront', group: 'generic', label: 'Other mechanical, over the top', cat: 'mech', len: 1.8, cg: 0.8, cut: 1.75, blades: 2, bladeLen: 1.2, deploy: 'front', tip: 'trophy', flightDia: 0.55, src: 'typ' }),
+  H({ id: 'hybrid', group: 'generic', label: 'Other hybrid (fixed + mechanical)', cat: 'fixed', len: 1.8, cg: 0.8, cut: 1.0, blades: 2, bladeLen: 1.1, mechCut: 1.75, hybrid: true, src: 'typ' }),
+].map((p) => ({ ...p, label: p.label || `${p.brand} ${p.model}` }));
+
+export const POINT_GROUPS = [['field', 'Field and target points'], ['fixed', 'Fixed blade broadheads'], ['single', 'Single bevel broadheads'], ['mech', 'Mechanical broadheads'], ['hybrid', 'Hybrid broadheads'], ['small', 'Small game'], ['generic', 'Generic shape (not listed)']];
 
 export const POINT_WEIGHTS = [60, 75, 85, 90, 100, 110, 120, 125, 130, 140, 150, 175, 200, 250, 300];
 
@@ -357,15 +408,15 @@ export const KE_CLASSES = [
 // gpp: [min, ideal, max]; foc: [low, high]; ke / mom = good level; face = simulator target
 // ---------------------------------------------------------------------------
 export const PURPOSES = [
-  { id: 'whitetail', group: 'hunt', label: 'Whitetail / mule deer', gpp: [6.0, 7.0, 8.5], foc: [10, 15], ke: 41, mom: 0.40, face: 'v8', pts: [100, 125, 150], defPoint: 'fixed3' },
-  { id: 'longrange', group: 'hunt', label: 'Western hunting, longer shots (elk, mule deer)', gpp: [6.5, 7.5, 9.0], foc: [12, 16], ke: 55, mom: 0.50, face: 'v10', pts: [100, 125, 150], defPoint: 'fixed3' },
-  { id: 'elk', group: 'hunt', label: 'Elk / large game', gpp: [7.0, 8.5, 10], foc: [12, 19], ke: 60, mom: 0.55, face: 'v12', pts: [125, 150, 175, 200], defPoint: 'fixed2' },
-  { id: 'hog', group: 'hunt', label: 'Hog / black bear', gpp: [7.0, 8.0, 10], foc: [12, 18], ke: 50, mom: 0.50, face: 'v9', pts: [125, 150, 175], defPoint: 'fixed3' },
-  { id: 'moose', group: 'hunt', label: 'Moose, brown bear, bison', gpp: [8.5, 10, 12], foc: [15, 25], ke: 65, mom: 0.65, weightMin: 600, face: 'v14', pts: [150, 175, 200, 250], defPoint: 'singlebevel' },
-  { id: 'dangerous', group: 'hunt', label: 'Cape buffalo / dangerous game', gpp: [10, 12, 15], foc: [19, 30], ke: 80, mom: 0.75, weightMin: 750, face: 'v16', pts: [200, 250, 300], defPoint: 'singlebevel' },
-  { id: 'turkey', group: 'hunt', label: 'Turkey', gpp: [5.5, 6.5, 8.0], foc: [8, 15], ke: 25, mom: 0.30, face: 'v4', pts: [100, 125], defPoint: 'mechrear' },
+  { id: 'whitetail', group: 'hunt', label: 'Whitetail / mule deer', gpp: [6.0, 7.0, 8.5], foc: [10, 15], ke: 41, mom: 0.40, face: 'v8', pts: [100, 125, 150], defPoint: 'g5_montec' },
+  { id: 'longrange', group: 'hunt', label: 'Western hunting, longer shots (elk, mule deer)', gpp: [6.5, 7.5, 9.0], foc: [12, 16], ke: 55, mom: 0.50, face: 'v10', pts: [100, 125, 150], defPoint: 'g5_montec' },
+  { id: 'elk', group: 'hunt', label: 'Elk / large game', gpp: [7.0, 8.5, 10], foc: [12, 19], ke: 60, mom: 0.55, face: 'v12', pts: [125, 150, 175, 200], defPoint: 'ironwill_s100' },
+  { id: 'hog', group: 'hunt', label: 'Hog / black bear', gpp: [7.0, 8.0, 10], foc: [12, 18], ke: 50, mom: 0.50, face: 'v9', pts: [125, 150, 175], defPoint: 'g5_montec' },
+  { id: 'moose', group: 'hunt', label: 'Moose, brown bear, bison', gpp: [8.5, 10, 12], foc: [15, 25], ke: 65, mom: 0.65, weightMin: 600, face: 'v14', pts: [150, 175, 200, 250], defPoint: 'cutthroat_sb' },
+  { id: 'dangerous', group: 'hunt', label: 'Cape buffalo / dangerous game', gpp: [10, 12, 15], foc: [19, 30], ke: 80, mom: 0.75, weightMin: 750, face: 'v16', pts: [200, 250, 300], defPoint: 'cutthroat_sb' },
+  { id: 'turkey', group: 'hunt', label: 'Turkey', gpp: [5.5, 6.5, 8.0], foc: [8, 15], ke: 25, mom: 0.30, face: 'v4', pts: [100, 125], defPoint: 'rage_hypo_nc' },
   { id: 'smallgame', group: 'hunt', label: 'Small game (rabbit, squirrel)', gpp: [5.5, 6.5, 8.0], foc: [8, 15], ke: 20, mom: 0.25, face: 'v3', pts: [100, 125], defPoint: 'judo' },
-  { id: 'trad_hunt', group: 'trad', label: 'Traditional hunting (recurve, longbow)', gpp: [8, 10, 12.5], foc: [12, 20], ke: 30, mom: 0.40, face: 'v8', pts: [125, 150, 175, 200], defPoint: 'fixed2' },
+  { id: 'trad_hunt', group: 'trad', label: 'Traditional hunting (recurve, longbow)', gpp: [8, 10, 12.5], foc: [12, 20], ke: 30, mom: 0.40, face: 'v8', pts: [125, 150, 175, 200], defPoint: 'magnus_sb' },
   { id: 'indoor_wa', group: 'target', label: 'Indoor target, World Archery 18 m', gpp: [5, 6.5, 9], foc: [8, 15], gppTrad: [6.5, 8, 10], focTrad: [10, 16], rules: ['WA'], face: 'wa40', pts: [85, 100, 110, 120, 130], defPoint: 'field' },
   { id: 'indoor_nfaa', group: 'target', label: 'Indoor target, NFAA / Vegas', gpp: [5, 7, 10], foc: [8, 15], gppTrad: [6.5, 8.5, 10.5], focTrad: [10, 16], rules: ['NFAA'], face: 'wa40', pts: [100, 120, 130, 150], defPoint: 'field' },
   { id: 'outdoor_wa', group: 'target', label: 'Outdoor target, World Archery 50 to 70 m', gpp: [5, 5.8, 7], foc: [7, 13], gppTrad: [6.3, 7.2, 8.5], focTrad: [10, 16], rules: ['WA'], face: 'wa80', pts: [85, 100, 110, 120], defPoint: 'field' },
@@ -374,7 +425,7 @@ export const PURPOSES = [
   { id: '3d_asa290', group: '3d', label: '3D, ASA 290 fps classes', gpp: [5, 5.5, 7], foc: [8, 14], rules: ['ASA290'], face: 'd3', pts: [85, 100, 110, 120], defPoint: 'field' },
   { id: '3d_ibo', group: '3d', label: '3D, IBO', gpp: [5, 5.5, 7], foc: [8, 14], rules: ['IBO'], face: 'd3', pts: [85, 100, 110, 120], defPoint: 'field' },
   { id: 'practice', group: 'target', label: 'Backyard practice / general', gpp: [5, 6.5, 8.5], foc: [9, 15], gppTrad: [7, 8.5, 11], focTrad: [10, 18], face: 'v8', pts: [100, 125], defPoint: 'field' },
-  { id: 'xbow_hunt', group: 'xbow', label: 'Crossbow hunting', gpp: [0, 0, 0], foc: [10, 20], ke: 60, mom: 0.50, weightMin: 400, face: 'v8', pts: [100, 125, 150], defPoint: 'fixed3' },
+  { id: 'xbow_hunt', group: 'xbow', label: 'Crossbow hunting', gpp: [0, 0, 0], foc: [10, 20], ke: 60, mom: 0.50, weightMin: 400, face: 'v8', pts: [100, 125, 150], defPoint: 'g5_montec' },
 ];
 
 // Simulator target faces. Rings are radii in inches (outer to inner) with scores.
@@ -401,9 +452,9 @@ export const DEFAULT_STATE = {
   purpose: 'whitetail',
   env: { altitudeFt: 1000, tempF: 50, sightHeight: 4.0, eyeToPin: 34, zeroYd: 20, windMph: 10 },
   arrow: { length: 28.5, shaftId: 'e_axis5', spine: 260, customGpi: 9.0, customOd: 0.300, customId: 0.246, customSpine: 340, woodLbs: 55 },
-  front: { pointType: 'fixed3', pointGr: 125, cut: 1.125, headLen: 1.75, bladeLen: 1.15, insertId: 'e_hit5', insertGr: 16, insertLen: 0.75,
-    collarId: 'none', collarGr: 0, footerId: 'none', footerGr: 0, footerLen: 2, weightId: 'none', weightGr: 0, insertGlue: 'hotmelt' },
+  front: { pointType: 'g5_montec', pointGr: 125, cut: 1.125, headLen: 1.45, bladeLen: 1.2, insertId: 'e_hit5', insertGr: 16, insertLen: 0.75,
+    collarId: 'none', collarGr: 0, footerId: 'none', footerGr: 0, footerLen: 2, weightId: 'none', weightGr: 0, insertGlue: 'hotmelt', bevel: 'right' },
   rear: { nockId: 'e_x5', nockGr: 9, bushingGr: 0, nockCollarGr: 0, wrapId: 'none', wrapGr: 0, wrapLen: 4 },
-  fletch: { vaneId: 'bohning_blazer', count: 3, len: 2.0, h: 0.55, gr: 6.0, offset: 1, helical: 2, dist: 1.0, glue: 'ca', color: '#f4f4f0', cock: '#ff6a13', profile: 'shield', mat: 'vane' },
+  fletch: { vaneId: 'bohning_blazer', count: 3, len: 2.0, h: 0.55, gr: 6.0, offset: 1, helical: 2, dist: 1.0, glue: 'ca', color: '#f4f4f0', cock: '#ff6a13', profile: 'shield', mat: 'vane', hand: 'right' },
   extra: { gr: 0, pos: 14 },
 };

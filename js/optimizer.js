@@ -1,7 +1,7 @@
 // "Build it for me": search every shaft, size, insert and point weight in the database,
 // keep the spine-legal ones, and rank them against the purpose targets.
 import { SHAFTS, FRONT, RULES } from './data.js';
-import { compute, getPurpose, getFront, getNock, getBowType, targetsFor } from './physics.js';
+import { compute, getPurpose, getFront, getNock, getBowType, targetsFor, applyPointType, getPointType } from './physics.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -112,8 +112,9 @@ export function optimize(base, o = {}) {
           if (ins.id !== sh.defInsert) {
             st.front.insertId = ins.id; st.front.insertGr = ins.gr; st.front.insertLen = ins.len;
           }
-          st.front.pointType = pointType;
           st.front.pointGr = pw;
+          if (st.front.pointType !== pointType) applyPointType(st, pointType, true);
+          else { const pt = getPointType(pointType); if (pt.cutBy) st.front.cut = pt.cutBy[pw] || pt.cut; }
           const R = compute(st, { quick: true });
           const r = R.spine.ratio;
           if (r != null && (r < 0.82 || r > 1.15)) continue;

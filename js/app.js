@@ -1,8 +1,9 @@
 // Arrow Lab app: inputs, results, tabs, simulator UI, optimizer UI, compare, library.
-import { SHAFTS, FRONT, NOCKS, VANES, WRAPS, INSERT_GLUES, FLETCH_GLUES, POINT_TYPES, POINT_WEIGHTS, BOW_TYPES, PURPOSES, RULES, KE_CLASSES, FACES, DEFAULT_STATE } from './data.js';
-import { compute, getShaft, getPurpose, getBowType, getFront, getNock, getVane, getPointType, GR_G, targetsFor, byId } from './physics.js';
+import { SHAFTS, FRONT, NOCKS, VANES, WRAPS, INSERT_GLUES, FLETCH_GLUES, POINT_TYPES, POINT_GROUPS, POINT_WEIGHTS, BOW_TYPES, PURPOSES, RULES, KE_CLASSES, FACES, DEFAULT_STATE } from './data.js';
+import { compute, getShaft, getPurpose, getBowType, getFront, getNock, getVane, getPointType, GR_G, targetsFor, byId, applyPointType, cutFor } from './physics.js';
 import { optimize, applyShaft, shaftFitsUse } from './optimizer.js';
 import { prepare, runShots, groupStats, attribution, windDrift, DEFAULT_SIM, SKILL, TUNE, ALIGN, RANGE } from './sim.js';
+import { buildGauges, renderGauges, renderGroupOnly, groupGauge } from './gauges.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -136,10 +137,12 @@ function renderInputs() {
   shaft += num('arrow.length', 'Arrow length', { unit: 'in', min: 14, max: 34, step: 0.125, help: 'Measured from the bottom of the nock groove to the end of the shaft (not counting the point). This is the length spine charts use.' });
   if (R) shaft += `<p class="note wide">Carbon length to cut: <b>${f1(R.B.Lc, 2)} in</b>. Straightness ${esc(sh.straight)}, weight tolerance +/- ${sh.wtTol} gr. Specs: ${esc(sh.src)}.</p>`;
 
-  const pts = POINT_TYPES.map((p) => ({ v: p.id, l: p.label }));
+  const pts = POINT_GROUPS.map(([g, l]) => ({ group: l, items: POINT_TYPES.filter((p) => p.group === g).map((p) => ({ v: p.id, l: `${p.label}${p.weights && p.cat !== 'field' ? ` (${p.weights.join(', ')} gr)` : ''}` })) }));
   const pt = getPointType(st.front.pointType);
   let front = sel('front.pointType', 'Point / broadhead', pts, { wide: true });
-  front += num('front.pointGr', 'Point weight', { unit: 'gr', min: 20, max: 400, step: 5, list: 'ptw' });
+  front += num('front.pointGr', pt.cat === 'field' ? 'Point weight' : 'Head weight', { unit: 'gr', min: 20, max: 400, step: 5, list: 'ptw' });
+  if (pt.bevel) front += sel('front.bevel', 'Bevel', [{ v: 'right', l: 'Right bevel (turns clockwise)' }, { v: 'left', l: 'Left bevel (turns counterclockwise)' }]);
+  if (pt.src && pt.src !== 'typ') front += `<p class="note wide">${esc(pt.label)}: ${esc(pt.src)}.${pt.lenEst ? ' Length is estimated, set Head length to match yours.' : ''}</p>`;
   if (['fixed', 'mech', 'blunt', 'judo'].includes(pt.cat)) front += num('front.cut', pt.cat === 'blunt' ? 'Blunt diameter' : 'Cutting diameter', { unit: 'in', min: 0.4, max: 3, step: 0.0625 });
   if (pt.cat === 'fixed' || pt.cat === 'mech') front += num('front.headLen', 'Head length', { unit: 'in', min: 0.8, max: 3.5, step: 0.05, help: 'From the shoulder that sits on the insert to the tip. Check the maker specs or measure yours.' }) + num('front.bladeLen', 'Blade length', { unit: 'in', min: 0.4, max: 3, step: 0.05, help: 'Length of the cutting edge along the ferrule.' });
   front += sel('front.insertId', 'Insert / outsert / half-out', partOptions(FRONT, sh.system, ['insert', 'halfout', 'outsert']), { wide: true });
@@ -158,6 +161,7 @@ function renderInputs() {
   fl += sel('fletch.count', 'Count', [{ v: 3, l: '3 fletch' }, { v: 4, l: '4 fletch' }], { t: 'num' });
   fl += num('fletch.gr', 'Weight each', { unit: 'gr', min: 0.5, max: 30, step: 0.1 }) + num('fletch.len', 'Length', { unit: 'in', min: 1, max: 6, step: 0.05 }) + num('fletch.h', 'Height', { unit: 'in', min: 0.2, max: 0.8, step: 0.01 });
   fl += num('fletch.offset', 'Offset', { unit: 'deg', min: 0, max: 6, step: 0.5 }) + num('fletch.helical', 'Helical', { unit: 'deg', min: 0, max: 6, step: 0.5 });
+  fl += sel('fletch.hand', 'Twist direction', [{ v: 'right', l: 'Right (spins clockwise seen from behind)' }, { v: 'left', l: 'Left (spins counterclockwise seen from behind)' }], { wide: true });
   fl += num('fletch.dist', 'Rear of vane from nock groove', { unit: 'in', min: 0.25, max: 4, step: 0.125 });
   fl += sel('fletch.glue', 'Fletching glue', FLETCH_GLUES.map((g) => ({ v: g.id, l: g.label })));
   fl += color('fletch.cock', 'Cock vane / nock color') + color('fletch.color', 'Hen vane color');
@@ -175,7 +179,7 @@ function renderInputs() {
     section('rear', '5. Back end: nock and wrap', rear) +
     section('fletch', '6. Fletching', fl) +
     section('env', '7. Shooting conditions and sight', env, false) +
-    `<datalist id="ptw">${POINT_WEIGHTS.map((w) => `<option value="${w}">`).join('')}</datalist>`;
+    `<datalist id="ptw">${(pt.weights || POINT_WEIGHTS).map((w) => `<option value="${w}">`).join('')}</datalist>`;
 }
 
 // side effects when a structural value changes
@@ -189,7 +193,7 @@ function applyChange(path, v) {
     if (bt.xbow) {
       st.purpose = 'xbow_hunt'; st.arrow.length = 20;
       const sh = getShaft('e_9mm'); applyShaft(st, sh, sh.sizes[0]);
-      st.front.pointType = 'fixed3'; st.front.pointGr = 100; st.fletch.vaneId = 'bohning_blazer'; setVane(st, 'bohning_blazer');
+      st.front.pointGr = 100; applyPointType(st, 'g5_montec'); st.fletch.vaneId = 'bohning_blazer'; setVane(st, 'bohning_blazer');
       st.bow.drawWeight = 150;
     } else if (getShaft(st.arrow.shaftId).system === 'xbow') {
       const sh = getShaft('e_axis5'); st.arrow.length = 28.5; applyShaft(st, sh, sh.sizes[3]);
@@ -203,7 +207,7 @@ function applyChange(path, v) {
   }
   if (path === 'purpose') {
     const P = getPurpose(v);
-    if ((P.group === 'target' || P.group === '3d') && getPointType(st.front.pointType).cat !== 'field') { st.front.pointType = 'field'; st.front.pointGr = 100; }
+    if ((P.group === 'target' || P.group === '3d') && getPointType(st.front.pointType).cat !== 'field') { st.front.pointGr = 100; applyPointType(st, 'field', true); }
   }
   if (path === 'arrow.shaftId') {
     const sh = getShaft(v);
@@ -219,7 +223,8 @@ function applyChange(path, v) {
   if (path === 'front.collarId') st.front.collarGr = getFront(v).gr;
   if (path === 'front.footerId') { const p = getFront(v); st.front.footerGr = p.gr; st.front.footerLen = p.len || 2; }
   if (path === 'front.weightId') st.front.weightGr = getFront(v).gr;
-  if (path === 'front.pointType') { const p = getPointType(v); if (p.cut) st.front.cut = p.cut; st.front.headLen = p.len; st.front.bladeLen = p.bladeLen || 0; }
+  if (path === 'front.pointType') applyPointType(st, v);
+  if (path === 'front.pointGr') { const p = getPointType(st.front.pointType); if (p.cutBy) st.front.cut = cutFor(p, v); }
   if (path === 'rear.nockId') setNock(st, v);
   if (path === 'rear.wrapId') { const w = byId(WRAPS, v); st.rear.wrapGr = w.gr; st.rear.wrapLen = w.len || 4; }
   if (path === 'fletch.vaneId') setVane(st, v);
@@ -227,7 +232,7 @@ function applyChange(path, v) {
 function setNock(st, id) { const n = getNock(id); st.rear.nockId = id; st.rear.nockGr = n.gr; st.rear.nockCollarGr = n.collarGr || 0; st.rear.bushingGr = n.bushingGr || 0; }
 function setVane(st, id) { const v = getVane(id); st.fletch.vaneId = id; st.fletch.len = v.len; st.fletch.h = v.h; st.fletch.gr = v.gr; st.fletch.profile = v.profile; st.fletch.mat = v.mat; if (v.mat === 'spin') { st.fletch.offset = 0; st.fletch.helical = 0; } }
 
-const STRUCTURAL = new Set(['bow.type', 'purpose', 'arrow.shaftId', 'arrow.spine', 'front.pointType', 'front.insertId', 'front.collarId', 'front.footerId', 'front.weightId', 'rear.nockId', 'rear.wrapId', 'fletch.vaneId', 'bow.chronoOn', 'fletch.count']);
+const STRUCTURAL = new Set(['bow.type', 'purpose', 'arrow.shaftId', 'arrow.spine', 'front.pointType', 'front.pointGr', 'front.insertId', 'front.collarId', 'front.footerId', 'front.weightId', 'rear.nockId', 'rear.wrapId', 'fletch.vaneId', 'bow.chronoOn', 'fletch.count']);
 
 function bindInputs() {
   const panel = $('#inputs');
@@ -265,6 +270,7 @@ function recompute() {
   saveState();
   renderKPIs();
   if (viewer) viewer.update(R, state);
+  renderSweetSpots();
   renderWeight(); renderFlight(); renderAdvice(); renderPrint();
   const note = $('#sec-shaft .note');
   if (note) note.innerHTML = `Carbon length to cut: <b>${f1(R.B.Lc, 2)} in</b>. Straightness ${esc(R.sh.shaft.straight)}, weight tolerance +/- ${R.sh.shaft.wtTol} gr. Specs: ${esc(R.sh.shaft.src)}.`;
@@ -500,6 +506,7 @@ function runSim(animate) {
   const gs = groupStats(shots, face);
   const gfp = fp ? groupStats(fp, face) : null;
   simStale = false;
+  clearTimeout(gaugeTimer); gaugeTimer = setTimeout(runGaugeGroup, 250);
   $('#sim-yd').textContent = sim.yd;
   drawTarget(shots, fp, gs, face, animate);
   drawPaths(shots, prep);
@@ -697,6 +704,31 @@ function renderPrint() {
 }
 
 // ---------------------------------------------------------------------------
+// Sweet spots beside the 3D view
+// ---------------------------------------------------------------------------
+let gaugeTimer = null;
+function renderSweetSpots() {
+  if (!R) return;
+  let G;
+  try { G = buildGauges(R, state); } catch (e) { console.error(e); return; }
+  renderGauges($('#gauge-strip'), $('#gauge-grid'), G, groupGauge(R, state, null, null, null, { ...sim, shots: 100 }));
+  clearTimeout(gaugeTimer);
+  gaugeTimer = setTimeout(runGaugeGroup, 650);
+}
+function runGaugeGroup() {
+  if (!R) return;
+  try {
+    const o = { ...sim, shots: 100 };
+    const face = FACES[sim.face || R.P.face] || FACES.v8;
+    const prep = prepare(R, o);
+    const shots = runShots(R, o, prep, 'current', 100, null, 0, false);
+    const gs = groupStats(shots, face);
+    const g = groupGauge(R, state, shots, gs, face, { ...o, skillLabel: (SKILL[o.skill] || {}).label, tuneLabel: (TUNE[o.tune] || {}).label });
+    renderGroupOnly($('#gauge-strip'), $('#gauge-grid'), g);
+  } catch (e) { console.error(e); }
+}
+
+// ---------------------------------------------------------------------------
 // Tabs and boot
 // ---------------------------------------------------------------------------
 function setTab(t) {
@@ -714,6 +746,14 @@ async function boot() {
   renderInputs();
   bindInputs();
   $$('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+  $('#gauge-strip').addEventListener('click', (e) => {
+    const row = e.target.closest('.gs-row');
+    if (!row) return;
+    const card = $('#g-' + row.dataset.g);
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+  });
   $('#btn-save').onclick = () => {
     const name = prompt('Name this build', `${getShaft(state.arrow.shaftId).model.split(' (')[0]} ${state.arrow.spine}, ${state.front.pointGr} gr`);
     if (!name) return;

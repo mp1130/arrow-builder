@@ -48,15 +48,27 @@ export function noseProfile(R, st) {
     const rf = Math.max(r, 0.15);
     out.push([L, r], [L + 0.15, rf], [L + 0.7, rf], [L + 0.95, rf * 0.6], [L + 1.05, 0.0015]);
   } else {
+    // Ferrule body of a broadhead. One piece cut on contact heads taper along the blades to the tip,
+    // the others carry a round ferrule into a chisel, trocar or conical tip.
     const rf = ferruleRadius(R), len = pt.len, tipStart = tipStartOf(pt);
-    out.push([L, r * 0.98], [L + 0.05, rf], [L + 0.26, rf], [L + 0.3, rf * 0.94], [L + Math.max(0.36, tipStart * 0.7), rf * 0.72], [L + tipStart, rf * 0.55], [L + len, 0.0015]);
+    if (pt.tip === 'coc') {
+      const b0 = Math.max(0.06, pt.b0 != null ? pt.b0 : 0.3);
+      out.push([L, r * 0.98], [L + 0.04, rf]);
+      if (b0 > 0.12) out.push([L + b0 * 0.8, rf]);
+      for (let i = 1; i <= 10; i++) {
+        const t = i / 10;
+        out.push([L + b0 + (len - b0) * t, Math.max(0.0015, rf * 0.92 * (1 - Math.pow(t, 0.85)))]);
+      }
+    } else {
+      out.push([L, r * 0.98], [L + 0.05, rf], [L + Math.max(0.1, tipStart * 0.35), rf], [L + Math.max(0.14, tipStart * 0.4), rf * 0.94], [L + Math.max(0.2, tipStart * 0.75), rf * 0.74], [L + tipStart, rf * 0.58], [L + len, 0.0015]);
+    }
   }
   return out;
 }
-export function ferruleRadius(R) { return Math.max(R.sh.od / 2, 0.15); }
+export function ferruleRadius(R) { return Math.max(R.sh.od / 2, (R.pt.ferDia || 0.3) / 2); }
+const TIP_START = { coc: 0.98, chisel: 0.78, chisel4: 0.76, trocar: 0.66, tanto: 0.82, hypo: 0.7, trophy: 0.74, bullet: 0.6 };
 export function tipStartOf(pt) {
-  if (pt.id === 'fixed2' || pt.id === 'singlebevel') return pt.len * 0.9;
-  return pt.len * 0.8;
+  return pt.len * (TIP_START[pt.tip] || 0.8);
 }
 export function bladeGeom(R, st) {
   const pt = R.pt;
@@ -65,9 +77,10 @@ export function bladeGeom(R, st) {
   const cut = +st.front.cut || pt.cut || 1;
   const r0 = rf * 0.55;
   const hb = Math.max(0.08, cut / 2 - r0);
-  const b0 = 0.3;
+  const hbB = pt.bleeder ? Math.max(0.05, pt.bleeder / 2 - r0) : hb;
+  const b0 = pt.b0 != null ? pt.b0 : 0.3;
   const bl = Math.max(0.4, Math.min(pt.bladeLen || 1.1, pt.len - b0 - 0.05));
-  return { n: pt.blades, rf, r0, hb, b0, bl, cut, tipX: Math.min(pt.len, b0 + bl + 0.05) };
+  return { n: pt.blades, nBleed: pt.bleeder ? 2 : 0, rf, r0, hb, hbB, b0, bl, cut, tipX: Math.min(pt.len, b0 + bl + 0.05) };
 }
 
 export class FlowField {
@@ -109,12 +122,14 @@ export class FlowField {
     this.vd = +fl.dist; this.vl = +fl.len; this.vh = +fl.h;
     this.vprof = fl.profile || 'shield';
     this.vmat = fl.mat || 'vane';
-    this.hel = (+fl.helical || 0) * DEG;
-    this.off = (+fl.offset || 0) * DEG;
+    // Right helical spins the arrow clockwise seen from behind (positive roll here), left the other way.
+    this.hand = fl.hand === 'left' ? -1 : 1;
+    this.hel = this.hand * (+fl.helical || 0) * DEG;
+    this.off = this.hand * (+fl.offset || 0) * DEG;
     this.deltaF = this.hel + this.off;
-    if (this.vmat === 'feather' && !fl.helical) this.deltaF += 1 * DEG;
-    if (this.vmat === 'spin') this.deltaF = Math.max(this.deltaF, 6 * DEG);
-    this.pEq = R.spin ? R.spin.k * 0.0254 : 0; // radians of roll per inch of travel
+    if (this.vmat === 'feather' && !fl.helical) this.deltaF += this.hand * 1 * DEG;
+    if (this.vmat === 'spin') this.deltaF = this.hand * Math.max(Math.abs(this.deltaF), 6 * DEG);
+    this.pEq = R.spin ? this.hand * R.spin.k * 0.0254 : 0; // radians of roll per inch of travel
     this.rc = r + 0.55 * this.vh;
     this.blades = bladeGeom(R, st);
     this.alpha = 0; this.phase = 'steady'; this.roll = 0;
@@ -196,13 +211,15 @@ export class FlowField {
     if (this.blades) {
       const bg = this.blades;
       const xb = this.L + bg.b0 + 0.3 * bg.bl;
-      const rmb = bg.r0 + 0.5 * bg.hb, rtb = bg.r0 + bg.hb;
       for (let k = 0; k < bg.n; k++) {
+        const bleed = bg.nBleed && k % 2 === 1;
+        const hbk = bleed ? bg.hbB : bg.hb;
+        const rmb = bg.r0 + 0.5 * hbk, rtb = bg.r0 + hbk;
         const phi = this.bladeAngle(k);
         this.crossflowAt(rmb * Math.cos(phi), rmb * Math.sin(phi), bg.rf, tmp);
         const vn = -tmp[0] * Math.sin(phi) + tmp[1] * Math.cos(phi);
         const beta = vn - p * rmb;
-        const G = 1.31 * bg.hb * beta * 0.6 * (bg.n === 4 && k % 2 ? 0.55 : 1);
+        const G = 1.31 * hbk * beta * 0.6;
         this.bladeG[k] = G;
         const A = [xb, 0, 0], B = [xb, rtb * Math.cos(phi), rtb * Math.sin(phi)];
         add([xb - 60, 0, 0], A, -G);
@@ -353,7 +370,7 @@ export class FlowField {
     if (this.blades) {
       const bg = this.blades;
       const xb = this.L + bg.b0 + 0.3 * bg.bl;
-      for (let k = 0; k < bg.n; k++) out.push({ kind: 'blade', x: xb, phi: this.bladeAngle(k), r: bg.r0 + 0.6 * bg.hb, F: this.bladeG[k] * bg.hb });
+      for (let k = 0; k < bg.n; k++) { const hbk = bg.nBleed && k % 2 === 1 ? bg.hbB : bg.hb; out.push({ kind: 'blade', x: xb, phi: this.bladeAngle(k), r: bg.r0 + 0.6 * hbk, F: this.bladeG[k] * hbk }); }
     }
     return out;
   }

@@ -44,13 +44,18 @@
       </nav>
 
       <section class="panel on" id="tab-viewer">
-        <div class="viewer-wrap">
-          <div id="viewer"></div>
-          <div id="viewer-tools" class="viewer-tools"></div>
-          <div id="viewer-tip" class="viewer-tip"></div>
-          <div class="viewer-help">Drag to orbit, scroll to zoom, right drag to pan. Hover a part to see its weight. Use Air angle to see how the fletching straightens the arrow.</div>
+        <div class="viewer-grid">
+          <div class="viewer-wrap">
+            <div id="viewer"></div>
+            <div id="viewer-tools" class="viewer-tools"></div>
+            <div id="viewer-tip" class="viewer-tip"></div>
+            <div class="viewer-help">Drag to orbit, scroll to zoom, right drag to pan. Hover a part to see its weight. Explode parts shows every weight.</div>
+          </div>
+          <aside class="gauge-strip" id="gauge-strip" aria-label="Sweet spots"></aside>
         </div>
         <div class="flow-legend"><span>Airflow (slow motion, true size):</span><em><i class="hot"></i>high pressure, air piling up</em><em><i class="cool"></i>low pressure, air speeding up</em><em><i class="slow"></i>slow air (boundary layer and wake)</em><em><i class="fast"></i>undisturbed air</em><span>Green arrows: fletching force. Red arrows: broadhead force.</span></div>
+        <div class="gtitle"><h3>Numbers, graphs and sweet spots</h3><p>Gold is the sweet spot for your bow type, release and what you shoot. The orange dot is your build; the star is where to aim. Every graph updates as you change parts.</p></div>
+        <div class="gauge-grid" id="gauge-grid"></div>
       </section>
       <section class="panel" id="tab-weight"></section>
       <section class="panel" id="tab-flight"></section>
@@ -79,6 +84,10 @@
           <p>Vanes, broadhead blades, the ferrule and the shaft each make side force when the arrow is yawed. Their sizes and positions give the aerodynamic center. The arrow flies point first only when that center is behind the balance point. Front to rear steering ratio compares how hard the head can steer against how hard the fletching can correct. Spin comes from offset and helical angle.</p>
           <h4>Airflow in the 3D view</h4>
           <p>The arrow is drawn at true size from your parts, and the air streaks are computed around that exact shape, shown in slow motion. A line of sources along the point or broadhead sets up the stagnation point at the tip and the speed-up over the shoulder. A turbulent boundary layer grows from the tip back (about half an inch thick by the fletching, so short vanes sit partly in slow air) and becomes the wake behind the nock. Each vane and broadhead blade is a small wing: the angle the air meets it (fletch angle, spin, and the air angle slider) sets its lift, which shows up as a force arrow, swirl in the air and a tip vortex trailing back. Pick "Leaving the bow" to see the vanes spin the arrow up, and raise the air angle to watch the fletching push the tail back in line while broadhead blades push the other way. Undisturbed air is drawn faint, so the bright streaks are the places where your arrow is working on the air.</p>
+          <h4>Sweet spots</h4>
+          <p>Each gauge beside the 3D view shows the number, a graph of how it moves with the setting that drives it most, and a gold zone for your bow type, release and use. Flex (spine): with a release aid the gold zone is a slightly stiff match (0.93 to 1.02), with fingers on a compound 0.95 to 1.03, on recurves and longbows 0.97 to 1.03, and on an Olympic recurve 0.98 to 1.02. The star marks the point weight and arrow length that put your shaft in the middle of that zone. Weight and FOC use the targets for what you shoot (heavier and more FOC for traditional bows). Energy and momentum must clear the guide for the game. Drop is gold when you can hold dead on in the vitals to 30 yd or more. Wind is gold when a full value crosswind still leaves you in the vitals to 35 yd. Broadhead steering is gold under 0.35. Spin is gold when the arrow reaches 5 times its weathervane rate within 3 yd, because that is when small head and vane flaws cancel out; with single bevel heads the bevel has to match the fletching twist. The 100 shot group uses the Shot simulator settings.</p>
+          <h4>Real products in 3D</h4>
+          <p>Broadheads are built from the maker's weight, cutting diameter, blade count, blade thickness and style: cut on contact, chisel, trocar, tanto or hypodermic tips, vents, bleeders, blades over the shaft, single bevel grinds, and mechanical heads with 2 or 3 blades that open with Open blades. Head lengths not published by the maker are estimated; set Head length to match yours. Explode parts labels every part, the glue and the total with grains and grams.</p>
           <h4>Flex</h4>
           <p>The shaft is modeled as a beam using the stiffness implied by its spine number (1.94 lb over a 28 in span) with every component's mass where it sits. The first bending frequency and its two nodes are shown, and the 3D view animates the shape (greatly exaggerated).</p>
           <h4>Shot simulator</h4>

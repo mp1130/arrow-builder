@@ -20,6 +20,27 @@ export const getPointType = (id) => byId(POINT_TYPES, id) || POINT_TYPES[0];
 export const getFront = (id) => byId(FRONT, id) || FRONT[0];
 export const getNock = (id) => byId(NOCKS, id) || NOCKS[0];
 export const getVane = (id) => byId(VANES, id) || VANES[0];
+// Cutting diameter for a head at a given weight (some heads cut wider in heavier versions)
+export function cutFor(pt, gr) {
+  if (pt.cutBy && pt.cutBy[Math.round(+gr)]) return pt.cutBy[Math.round(+gr)];
+  return pt.cut;
+}
+// Switch the point or broadhead, carrying over its real dimensions and the closest weight it comes in
+export function applyPointType(st, id, keepWeight = false) {
+  const p = getPointType(id);
+  const f = st.front;
+  f.pointType = p.id;
+  if (!keepWeight && p.weights && p.weights.length) {
+    const cur = +f.pointGr || 100;
+    const near = p.weights.reduce((b, w) => (Math.abs(w - cur) < Math.abs(b - cur) ? w : b), p.weights[0]);
+    f.pointGr = p.defGr && Math.abs(near - cur) > 30 ? p.defGr : near;
+  }
+  if (p.cut) f.cut = cutFor(p, f.pointGr);
+  f.headLen = p.len;
+  f.bladeLen = p.bladeLen || 0;
+  if (p.bevel) f.bevel = p.bevel;
+  return p;
+}
 // Purpose targets can differ for traditional bows (heavier arrows, more FOC)
 export function targetsFor(P, bt) {
   return { gpp: bt.trad && P.gppTrad ? P.gppTrad : P.gpp, foc: bt.trad && P.focTrad ? P.focTrad : P.foc };
@@ -125,7 +146,7 @@ export function buildParts(st) {
     if (+f.headLen > 0.5) { pt.len = +f.headLen; pt.cg = (pt0.cg * pt.len) / pt0.len; }
     if (+f.bladeLen > 0.3) pt.bladeLen = Math.min(+f.bladeLen, pt.len - 0.3);
   }
-  add('point', `Point: ${(+f.pointGr).toFixed(0)} gr ${pt.label}`, f.pointGr, L + pt.cg, 'front', { len: pt.len, point: true });
+  add('point', `${pt.cat === 'field' ? 'Point' : pt.cat === 'judo' || pt.cat === 'blunt' ? 'Small game head' : 'Broadhead'}: ${pt.label}, ${(+f.pointGr).toFixed(0)} gr`, f.pointGr, L + pt.cg, 'front', { len: pt.len, point: true });
   add('extra', 'Other weight', st.extra?.gr || 0, +st.extra?.pos || L / 2, 'other');
   return { parts, L, Lc, x0, sh, nock, pt, ins, vane, n, xv };
 }
@@ -218,12 +239,13 @@ export function arrowGeometry(st, B) {
   const { sh, pt, L, Lc, x0 } = B;
   const fl = st.fletch;
   const od = sh.od;
-  const pointDia = pt.cat === 'field' ? od : pt.cat === 'fixed' || pt.cat === 'mech' ? Math.max(od, 0.3) : pt.cat === 'judo' ? 0.42 : Math.max(od, +st.front.cut || 0.5);
+  const pointDia = pt.cat === 'field' ? od : pt.cat === 'fixed' || pt.cat === 'mech' ? Math.max(od, pt.ferDia || 0.3) : pt.cat === 'judo' ? 0.42 : Math.max(od, +st.front.cut || 0.5);
+  const nBleed = pt.cat === 'fixed' && pt.bleeder ? 2 : 0;
   return {
     odIn: od, LcIn: Lc, L, x0,
     pointCat: pt.cat, pointId: pt.id, pointDiaIn: pointDia, pointLen: pt.len,
     cutIn: pt.cat === 'fixed' || pt.cat === 'mech' || pt.cat === 'blunt' ? +st.front.cut || pt.cut : pt.cut,
-    blades: pt.blades || 0, bladeLenIn: pt.bladeLen || 0,
+    blades: pt.blades || 0, bladeLenIn: pt.bladeLen || 0, nBleed, bleederIn: pt.bleeder || 0, b0: pt.b0 != null ? pt.b0 : 0.25, flightDia: pt.flightDia || 0.45,
     vane: { n: +fl.count, len: +fl.len, h: +fl.h, mat: fl.mat || 'vane', profile: fl.profile || 'shield', areaFactor: profileArea(fl.profile || 'shield'), angle: Math.abs(+fl.offset) + Math.abs(+fl.helical), dist: +fl.dist },
   };
 }
@@ -239,10 +261,13 @@ export function dragAreas(geo, u, nu) {
   if (geo.pointCat === 'field') point = 0.3 * Ap;
   else if (geo.pointCat === 'fixed') {
     const rf = geo.pointDiaIn / 2;
-    const hb = Math.max(0.05, geo.cutIn / 2 - rf) * IN_M;
-    const Sb = 0.5 * hb * geo.bladeLenIn * IN_M;
-    point = 0.3 * Ap + geo.blades * (0.005 * 2 * Sb + 0.04 * hb * hb);
-  } else if (geo.pointCat === 'mech') point = 0.35 * Ap + 0.3e-5;
+    const blade = (cut, n) => {
+      const hb = Math.max(0.05, cut / 2 - rf) * IN_M;
+      const Sb = 0.5 * hb * geo.bladeLenIn * IN_M;
+      return n * (0.005 * 2 * Sb + 0.04 * hb * hb);
+    };
+    point = 0.3 * Ap + blade(geo.cutIn, geo.blades - geo.nBleed) + (geo.nBleed ? blade(geo.bleederIn, geo.nBleed) : 0);
+  } else if (geo.pointCat === 'mech') point = 0.35 * Ap + 0.3e-5 * Math.pow(geo.flightDia / 0.45, 2);
   else if (geo.pointCat === 'judo') point = 0.5 * (Math.PI / 4) * Math.pow(0.6 * IN_M, 2);
   else if (geo.pointCat === 'blunt') point = 0.8 * (Math.PI / 4) * Math.pow(geo.cutIn * IN_M, 2);
   const v = geo.vane;
@@ -275,13 +300,17 @@ export function stability(geo, bp, drag) {
   const Ap = (Math.PI / 4) * geo.pointDiaIn * geo.pointDiaIn;
   items.push({ name: 'Point / ferrule', N: 2 * Ap + drag.point / IN2_M2, x: L + Math.max(0.3, geo.pointLen * 0.55), rear: false });
   if (geo.pointCat === 'fixed') {
-    const hb = Math.max(0.05, geo.cutIn / 2 - geo.pointDiaIn / 2);
-    const Sb = 0.5 * hb * geo.bladeLenIn;
-    const AR = (hb * hb) / Sb;
-    const N1 = (Math.PI / 2) * AR * Sb + 0.07 * Sb;
+    const N1of = (cut) => {
+      const hb = Math.max(0.05, cut / 2 - geo.pointDiaIn / 2);
+      const Sb = 0.5 * hb * geo.bladeLenIn;
+      const AR = (hb * hb) / Sb;
+      return (Math.PI / 2) * AR * Sb + 0.07 * Sb;
+    };
+    const nMain = geo.blades - geo.nBleed;
     // 0.6: thin, often vented blades behind a ferrule produce less side force than solid fins (empirical)
-    items.push({ name: 'Broadhead blades', N: 0.6 * (geo.blades / 2) * N1, x: L + 0.25 + 0.35 * geo.bladeLenIn, rear: false });
-  } else if (geo.pointCat === 'mech') items.push({ name: 'Closed mechanical blades', N: 0.12, x: L + 0.8, rear: false });
+    const Nb = 0.6 * ((nMain / 2) * N1of(geo.cutIn) + (geo.nBleed ? (geo.nBleed / 2) * N1of(geo.bleederIn) : 0));
+    items.push({ name: 'Broadhead blades', N: Nb, x: L + geo.b0 + 0.35 * geo.bladeLenIn, rear: false });
+  } else if (geo.pointCat === 'mech') items.push({ name: 'Closed mechanical blades', N: 0.12 * Math.pow(geo.flightDia / 0.45, 2), x: L + 0.8, rear: false });
   else if (geo.pointCat === 'judo') items.push({ name: 'Judo springs', N: 0.35, x: L + 0.6, rear: false });
 
   let sN = 0, sNx = 0, mF = 0, mR = 0, nF = 0, nR = 0;
@@ -313,7 +342,8 @@ export function spinModel(fl, odIn) {
   const rc = (odIn / 2 + 0.55 * +fl.h) * IN_M;
   const eta = 0.75;
   const k = (eta * Math.tan((ang * Math.PI) / 180)) / rc; // radians of roll per meter travelled
-  return { ang, rc, k, rpmAt: (fps) => (k * fps * FPS_MS * 60) / (2 * Math.PI), revPerYd: (k * YD_M) / (2 * Math.PI) };
+  const hand = fl.hand === 'left' ? 'left' : 'right';
+  return { ang, rc, k, hand, rpmAt: (fps) => (k * fps * FPS_MS * 60) / (2 * Math.PI), revPerYd: (k * YD_M) / (2 * Math.PI) };
 }
 
 // ---------------------------------------------------------------------------

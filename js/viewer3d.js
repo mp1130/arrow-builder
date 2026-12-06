@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { VANE_PROFILES, GR_G } from './physics.js';
-import { FlowField, noseProfile, bladeGeom, ferruleRadius, tipStartOf } from './flow.js';
+import { VANES } from './data.js';
+import { FlowField } from './flow.js';
+import { buildHead } from './heads3d.js';
 
 const METALS = {
   alu: { color: 0xc9ced6, metalness: 0.9, roughness: 0.28 },
@@ -74,6 +76,12 @@ const TEX = {
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 0, w, 4);
   }, false),
 };
+
+function escHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function getVaneName(st) {
+  const v = VANES.find((q) => q.id === st.fletch.vaneId);
+  return v ? v.label : 'vanes';
+}
 
 function rulerTexture(lenIn) {
   const c = document.createElement('canvas');
@@ -156,6 +164,7 @@ export class ArrowViewer {
     this.grid.position.y = -2.6;
     this.scene.add(this.grid);
     this.labels = document.createElement('div'); this.labels.className = 'lbl-layer'; el.appendChild(this.labels);
+    this.leaders = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.leaders.setAttribute('class', 'lbl-leaders'); el.appendChild(this.leaders);
     this.hud = document.createElement('div'); this.hud.className = 'viewer-hud'; el.appendChild(this.hud);
     this.labelList = [];
     this.last = performance.now();
@@ -332,6 +341,7 @@ export class ArrowViewer {
     this.disposeGroup(this.markers);
     this.disposeGroup(this.rulerGroup);
     this.labels.innerHTML = '';
+    this.leaders.innerHTML = '';
     this.labelList = [];
     const L = R.L, x0 = R.B.x0, Lc = R.B.Lc;
     this.L = L;
@@ -407,12 +417,27 @@ export class ArrowViewer {
     const bracketY = yb - 0.7;
     this.markers.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(L / 2, bracketY, 0), new THREE.Vector3(bp, bracketY, 0)]), new THREE.LineBasicMaterial({ color: 0xff9a4a })));
     this.addLabel(new THREE.Vector3(bp, yb - 0.45, 0), `Balance point ${bp.toFixed(2)} in`, 'lbl-bp');
-    this.addLabel(new THREE.Vector3((L / 2 + bp) / 2, bracketY - 0.35, 0), `FOC ${R.foc.toFixed(1)}% (center to balance)`, 'lbl-foc');
+    // gold balance zone: where the balance point sits when FOC is in the sweet spot for this bow and use
+    let focTxt = `FOC ${R.foc.toFixed(1)}%`;
+    if (R.targets) {
+      const [f0, f1] = R.targets.foc;
+      const z0 = L * (0.5 + f0 / 100), z1 = L * (0.5 + f1 / 100);
+      const inZone = R.foc >= f0 && R.foc <= f1;
+      const zone = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.05, z1 - z0), 0.05, 0.9), new THREE.MeshBasicMaterial({ color: 0xf5c518, transparent: true, opacity: 0.55, depthWrite: false }));
+      zone.position.set((z0 + z1) / 2, -r - 0.07, 0);
+      this.markers.add(zone);
+      if (inZone) { fulcrum.material.color.setHex(0xf5c518); fulcrum.material.emissive.setHex(0x3a2c00); }
+      focTxt += ` (gold ${f0} to ${f1}%)`;
+    }
+    this.addLabel(new THREE.Vector3((L / 2 + bp) / 2, bracketY - 0.35, 0), focTxt, 'lbl-foc' + (R.targets && R.foc >= R.targets.foc[0] && R.foc <= R.targets.foc[1] ? ' gold' : ''));
     if (R.stab) {
       const cpm = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshStandardMaterial({ color: 0x3ad1c2, emissive: 0x0c3a36 }));
       cpm.position.set(R.stab.cp, r + 0.35, 0);
       this.markers.add(cpm);
-      this.addLabel(new THREE.Vector3(R.stab.cp, r + 0.62, 0), `Aero center ${R.stab.cp.toFixed(1)} in`, 'lbl-cp');
+      this.addLabel(new THREE.Vector3(R.stab.cp, r + 0.62, 0), `Aero center ${R.stab.cp.toFixed(1)} in`, 'lbl-cp', { hideExplode: true });
+    }
+    if (this.opts.flex && R.modes && R.modes.modes[0] && R.spine.ratio != null) {
+      this.addLabel(new THREE.Vector3(L * 0.55, r + 0.75, 0), `Flex ${R.modes.modes[0].f.toFixed(0)} Hz, spine match ${R.spine.ratio.toFixed(3)}`, 'lbl-node', { hideExplode: true });
     }
     if (this.opts.flex && R.modes && R.modes.modes[0]) {
       for (const nx of R.modes.modes[0].nodes) {
@@ -427,98 +452,15 @@ export class ArrowViewer {
     ruler.rotation.x = -Math.PI / 2.6;
     ruler.position.set(rl / 2, -2.1, 0.6);
     this.rulerGroup.add(ruler);
-    this.addLabel(new THREE.Vector3(2.2, -2.1, 1.35), 'Ruler: inches from nock groove', 'lbl-r');
+    this.addLabel(new THREE.Vector3(2.2, -2.1, 1.35), 'Ruler: inches from nock groove', 'lbl-r', { hideExplode: true });
+    this.addExplodeLabels(R, st, r);
 
     this.setupFlow();
     this.setupForces();
   }
 
   buildPoint(R, st, r, inf) {
-    const L = R.L, pt = R.pt;
-    const steel = this.mat('steel');
-    const dx = 4.2;
-    const prof = noseProfile(R, st);
-    if (pt.cat === 'field' || pt.cat === 'blunt' || pt.cat === 'judo') {
-      const g = lathe(prof.map(([x, rr]) => [rr, x - L]), 48);
-      g.translate(L, 0, 0);
-      const m = pt.cat === 'blunt' ? new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.85 }) : steel;
-      this.addPart(g, m, inf, { dx, fx: L + 0.3 });
-      if (pt.cat === 'judo') {
-        const rf = Math.max(r, 0.15);
-        for (let i = 0; i < 4; i++) {
-          const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(L + 0.75, rf * 0.8, 0), new THREE.Vector3(L + 0.55, 0.32, 0), new THREE.Vector3(L + 0.25, 0.46, 0), new THREE.Vector3(L + 0.05, 0.5, 0)]);
-          const m2 = this.addPart(new THREE.TubeGeometry(curve, 20, 0.018, 6, false), steel.clone(), inf, { dx, fx: L + 0.4 });
-          m2.rotation.x = (i * Math.PI) / 2;
-        }
-      }
-      return;
-    }
-    const rf = ferruleRadius(R);
-    const len = pt.len, ts = tipStartOf(pt);
-    const chisel = !(pt.id === 'fixed2' || pt.id === 'singlebevel');
-    const ferProf = prof.filter(([x]) => x <= L + ts + 1e-6).map(([x, rr]) => [rr, x - L]);
-    if (!chisel) ferProf.push([0.0015, len]);
-    const fer = lathe(ferProf, 48);
-    fer.translate(L, 0, 0);
-    this.addPart(fer, this.mat('dark'), inf, { dx, fx: L + len / 2 });
-    if (chisel) {
-      const n = Math.max(3, pt.blades || 3);
-      const cone = new THREE.ConeGeometry(rf * 0.62, len - ts, n, 1);
-      cone.rotateZ(-Math.PI / 2);
-      cone.rotateX(Math.PI / 2 + Math.PI / n);
-      cone.translate(L + ts + (len - ts) / 2, 0, 0);
-      this.addPart(cone, this.mat('steel', { roughness: 0.15 }), inf, { dx, fx: L + len });
-    }
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1.0, roughness: 0.16, side: THREE.DoubleSide });
-    const addBlade = (pts, angle, holes = null, thick = 0.026, radial0 = rf * 0.55) => {
-      const sh = new THREE.Shape();
-      sh.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
-      sh.closePath();
-      if (holes) { const hp = new THREE.Path(); hp.moveTo(holes[0][0], holes[0][1]); for (let i = 1; i < holes.length; i++) hp.lineTo(holes[i][0], holes[i][1]); hp.closePath(); sh.holes.push(hp); }
-      const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false });
-      g.translate(L, radial0, -thick / 2);
-      const m = this.addPart(g, bladeMat.clone(), inf, { dx, fx: L + len / 2 });
-      m.rotation.x = angle;
-      return m;
-    };
-    const bg = bladeGeom(R, st);
-    if (pt.cat === 'fixed' && bg) {
-      const { n, hb, b0, bl, tipX } = bg;
-      const main = pt.id === 'singlebevel'
-        ? [[b0, 0], [b0, hb * 0.95], [b0 + bl * 0.78, hb * 0.82], [tipX, 0]]
-        : [[b0, 0], [b0, hb], [b0 + 0.12, hb], [tipX, 0]];
-      for (let i = 0; i < n; i++) {
-        const bleeder = n === 4 && i % 2 === 1;
-        const pts = bleeder ? main.map(([x, y]) => [b0 + (x - b0) * 0.85, y * 0.55]) : main;
-        const vent = !bleeder && pt.id !== 'singlebevel' && bl > 0.7 && hb > 0.25
-          ? [[b0 + 0.12, hb * 0.2], [b0 + 0.12, hb * 0.62], [b0 + 0.12 + bl * 0.38, hb * 0.2]] : null;
-        addBlade(pts, (i * 2 * Math.PI) / n + Math.PI / 2, vent);
-      }
-      if (pt.id === 'hybrid') {
-        const mc = (pt.mechCut || 1.75) / 2;
-        for (let i = 0; i < 2; i++) {
-          const pts = this.opts.open ? [[0.35, 0], [0.5, 0.06], [0.2, mc - rf * 0.55], [0.12, mc - rf * 0.55 - 0.04]] : [[0.35, 0], [1.05, 0.05], [1.05, 0.0]];
-          addBlade(pts, i * Math.PI, null, 0.03);
-        }
-      }
-      return;
-    }
-    if (pt.cat === 'mech') {
-      const mc = (+st.front.cut || pt.cut) / 2;
-      const bl = pt.bladeLen || 1.2;
-      for (let i = 0; i < 2; i++) {
-        const pts = this.opts.open
-          ? (pt.id === 'mechrear' ? [[0.45, 0], [0.62, 0.05], [0.18, mc - rf * 0.55], [0.08, mc - rf * 0.55 - 0.05]] : [[0.9, 0], [1.05, 0.06], [0.35, mc - rf * 0.55], [0.25, mc - rf * 0.55 - 0.05]])
-          : [[0.3, 0], [0.3 + bl * 0.8, 0.07], [0.32 + bl * 0.8, 0.02], [0.32, 0.0]];
-        addBlade(pts, i * Math.PI + Math.PI / 2, null, 0.03);
-      }
-      if (!this.opts.open) {
-        const band = new THREE.TorusGeometry(rf * 1.02, 0.014, 8, 32);
-        band.rotateY(Math.PI / 2); band.translate(L + 0.3 + bl * 0.55, 0, 0);
-        this.addPart(band, new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }), inf, { dx, fx: L + 0.8 });
-      }
-    }
+    buildHead({ R, st, open: this.opts.open, add: (g, m, fx) => this.addPart(g, m, inf, { dx: 4.2, fx }) });
   }
 
   buildNock(R, st, r, idr, x0, inf) {
@@ -565,8 +507,9 @@ export class ArrowViewer {
     const prof = VANE_PROFILES[fl.profile] || VANE_PROFILES.shield;
     const mat = fl.mat || 'vane';
     const thick = mat === 'feather' ? 0.012 : mat === 'spin' ? 0.006 : 0.03;
-    const hel = ((+fl.helical || 0) * Math.PI) / 180;
-    const off = ((+fl.offset || 0) * Math.PI) / 180;
+    const hand = fl.hand === 'left' ? -1 : 1;
+    const hel = (hand * (+fl.helical || 0) * Math.PI) / 180;
+    const off = (hand * (+fl.offset || 0) * Math.PI) / 180;
     const wrapVerts = (g, base, depth, taper, curl) => {
       const pos = g.attributes.position;
       for (let v = 0; v < pos.count; v++) {
@@ -607,12 +550,47 @@ export class ArrowViewer {
     }
   }
 
-  addLabel(pos, text, cls = '') {
+  addLabel(pos, text, cls = '', o = {}) {
     const d = document.createElement('div');
     d.className = 'lbl ' + cls;
-    d.textContent = text;
+    if (o.html) d.innerHTML = text; else d.textContent = text;
     this.labels.appendChild(d);
-    this.labelList.push({ pos, el: d });
+    const lb = { pos, el: d, ...o };
+    if (o.explode) {
+      lb.line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      lb.line.setAttribute('class', 'lbl-lead');
+      this.leaders.appendChild(lb.line);
+    }
+    this.labelList.push(lb);
+    return lb;
+  }
+
+  // Exploded view: every part with its real name and weight, glue included, plus the total.
+  addExplodeLabels(R, st, r) {
+    const DX = { point: 4.2, insert: 2.4, insertglue: 2.4, collar: 1.6, footer: 1.2, footerglue: 1.2, weight: 2.0, nock: -2.6, nockcollar: -1.2, bushing: -1.6, vanes: -0.8, fletchglue: -0.8, wrap: 0, shaft: 0, extra: 0 };
+    const short = (p) => {
+      if (p.key === 'shaft') return `${R.sh.name.replace(/ \(.*\)/, '')} ${R.sh.sizeLabel} shaft, ${R.B.Lc.toFixed(2)} in`;
+      if (p.key === 'point') return R.pt.label;
+      if (p.key === 'vanes') return `${st.fletch.count} x ${getVaneName(st)}`;
+      if (p.group === 'glue') {
+        const m = p.label.match(/^([^:]+):\s*([^,]+)/);
+        return m ? `${m[1]} (${m[2].replace(/ fletching glue$/i, '').toLowerCase().replace(/^ca$/, 'CA')})` : p.label;
+      }
+      return p.label.replace(/ \(typical\)/, '');
+    };
+    const ex = this.opts.explode;
+    for (const p of R.parts) {
+      const dx = DX[p.key] != null ? DX[p.key] : 0;
+      const glue = p.group === 'glue';
+      let x = p.x, y = r + 0.45;
+      if (p.key === 'vanes' || p.key === 'fletchglue') y = r + +st.fletch.h + 0.25;
+      if (p.key === 'point') { x = R.L + R.pt.len * 0.5; y = Math.max(r, (+st.front.cut || 0.6) / 2) + 0.25; }
+      if (glue) y -= 0.0;
+      const html = `<b>${escHtml(short(p))}</b><span>${p.gr.toFixed(1)} gr  =  ${(p.gr * GR_G).toFixed(2)} g</span>`;
+      this.addLabel(new THREE.Vector3(x, y + (glue ? 0.35 : 0), 0), html, 'lbl-ex' + (glue ? ' glue' : ''), { html: true, explode: true, dx, anchor: new THREE.Vector3(x, glue ? 0 : y - 0.3, 0) });
+    }
+    this.addLabel(new THREE.Vector3(R.L / 2, 3.1, 0), `<b>Total ${R.total.toFixed(1)} gr  =  ${R.grams.toFixed(2)} g</b><span>${R.parts.length} parts, glue included</span>`, 'lbl-ex total', { html: true, explode: true, dx: 0 });
+    void ex;
   }
 
   // --------------------------------------------------------------- airflow
@@ -860,15 +838,22 @@ export class ArrowViewer {
     const w = this.el.clientWidth, h = this.el.clientHeight;
     const v = new THREE.Vector3();
     const placed = [];
+    const exOn = this.explodeT > 0.45;
+    const tmp = new THREE.Vector3(), a2 = new THREE.Vector3();
     for (const lb of this.labelList) {
-      lb.el.style.display = this.opts.labels ? 'block' : 'none';
-      if (!this.opts.labels) continue;
-      v.copy(lb.pos).project(this.camera);
+      const show = this.opts.labels && (lb.explode ? exOn : !(lb.hideExplode && exOn));
+      lb.el.style.display = show ? 'block' : 'none';
+      if (lb.line) lb.line.style.display = 'none';
+      if (!show) continue;
+      if (lb.explode) tmp.set(lb.pos.x + (lb.dx || 0) * this.explodeT, lb.pos.y, lb.pos.z);
+      else tmp.copy(lb.pos);
+      v.copy(tmp).project(this.camera);
       if (v.z > 1 || v.z < -1) { lb.el.style.display = 'none'; continue; }
       if (!lb.w) { lb.w = lb.el.offsetWidth; lb.h = lb.el.offsetHeight; }
       // keep labels inside the view and push them apart when they would stack on each other
       let cx = ((v.x + 1) / 2) * w, cy = ((1 - v.y) / 2) * h;
-      if (cx < 0 || cx > w || cy < 0 || cy > h) { lb.el.style.display = 'none'; continue; }
+      const offScreen = cx < 0 || cx > w || cy < 0 || cy > h;
+      if (offScreen && !(lb.explode && cx > -lb.w / 2 && cx < w + lb.w / 2 && cy > 0 && cy < h)) { lb.el.style.display = 'none'; continue; }
       cx = Math.min(Math.max(cx, lb.w / 2 + 4), w - lb.w / 2 - 4);
       for (let tries = 0; tries < 6; tries++) {
         const hit = placed.find((q) => Math.abs(q.x - cx) < (q.w + lb.w) / 2 + 4 && Math.abs(q.y - cy) < (q.h + lb.h) / 2 + 2);
@@ -877,6 +862,13 @@ export class ArrowViewer {
       }
       placed.push({ x: cx, y: cy, w: lb.w, h: lb.h });
       lb.el.style.transform = `translate(-50%, -50%) translate(${cx}px, ${cy}px)`;
+      if (lb.line && lb.anchor) {
+        a2.set(lb.anchor.x + (lb.dx || 0) * this.explodeT, lb.anchor.y, lb.anchor.z).project(this.camera);
+        const ax = ((a2.x + 1) / 2) * w, ay = ((1 - a2.y) / 2) * h;
+        lb.line.setAttribute('x1', ax); lb.line.setAttribute('y1', ay);
+        lb.line.setAttribute('x2', cx); lb.line.setAttribute('y2', cy + (cy < ay ? lb.h / 2 : -lb.h / 2));
+        lb.line.style.display = 'block';
+      }
     }
   }
 
